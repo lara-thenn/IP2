@@ -38,13 +38,8 @@ N = 40                         # Aantal deeltjes
 V_0 = 1                        # Startsnelheid van deeltjes
 RADIUS = 0.3                   # Straal van moleculen
 DT = 0.1 * RADIUS / V_0        # Tijdstap om geen botsing te missen
-```
 
-<!-- #region tags=[] -->
-De klasse voor de gasmoleculen en de functies voor hun onderlinge interactie:
-<!-- #endregion -->
 
-```python tags=["NB3_init"]
 class ParticleClass:
     def __init__(self, m, v, r, R):
         """ maakt een deeltje (constructor) """
@@ -87,13 +82,8 @@ def particle_collision(p1: ParticleClass, p2: ParticleClass):
     # Botsing oplossen volgens elastische botsing in 2D
     p1.v -= 2 * m2 / (m1 + m2) * dot_product / distance_squared * delta_r
     p2.v += 2 * m1 / (m1 + m2) * dot_product / distance_squared * delta_r
-```
 
-<!-- #region tags=[] -->
-Het volume met de 'oude' randvoorwaarden. Dit zijn niet de randvoorwaarden van het vorige werkblad, maar de randvoorwaarden die je eerder hebt gebruikt. Hierbij botsen de deeltjes elastisch met de wanden van het volume. 
-<!-- #endregion -->
 
-```python tags=["NB3_init"]
 def box_collision(particle: ParticleClass):
     ''' botsing met harde wanden '''
     if abs(particle.r[0]) + particle.R > BOX_SIZE_0/2: 
@@ -102,13 +92,8 @@ def box_collision(particle: ParticleClass):
     if abs(particle.r[1]) + particle.R > BOX_SIZE_0/2: 
         particle.v[1] = -particle.v[1]     
         particle.r[1] = np.sign(particle.r[1]) * (BOX_SIZE_0/2 - particle.R) 
-```
 
-<!-- #region tags=[] -->
-Het uitvoeren en samennemen van deze functies over een lijst met deeltjes:
-<!-- #endregion -->
 
-```python tags=["NB3_init"]
 def create_particles(particles):
     """ Leegmaken en opnieuw aanmaken van deeltjes  in lijst """
     particles.clear()
@@ -573,6 +558,7 @@ Je ziet dat de druk een statistisch bepaalde grootheid is die met de tijd variee
 - Bepaal de breedte van de verdeling van drukwaardes met een eigen gekozen definitie.
 - Verhoog het aantal deeltjes met een factor twee en herhaal je berekening.
 - Schat hieruit de statistische variatie in de druk bij een volume met $10^{23}$ deeltjes.
+```
 
 
 ```python
