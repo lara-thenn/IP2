@@ -129,6 +129,109 @@ def take_time_step(particles):
 ```
 
 <!-- #region tags=[] -->
+De klasse voor de gasmoleculen en de functies voor hun onderlinge interactie:
+<!-- #endregion -->
+
+```python tags=["NB3_init"]
+class ParticleClass:
+    def __init__(self, m, v, r, R):
+        """ maakt een deeltje (constructor) """
+        self.m = m                         
+        self.v = np.array(v, dtype=float)  
+        self.r = np.array(r, dtype=float)  
+        self.R = R
+
+    def update_position(self):
+        """ verandert positie voor één tijdstap """
+        self.r += self.v * DT 
+            
+    @property
+    def momentum(self):
+        return self.m * self.v
+    
+    @property
+    def kin_energy(self):
+        return 1/2 * self.m * np.dot(self.v, self.v)
+    
+def collide_detection(p1: ParticleClass, p2: ParticleClass) -> bool:
+    """ Geeft TRUE als de deeltjes overlappen """
+    dx = p1.r[0] - p2.r[0]
+    dy = p1.r[1] - p2.r[1]
+    rr = p1.R + p2.R
+    return  dx**2+dy**2 < rr**2 
+
+def particle_collision(p1: ParticleClass, p2: ParticleClass):
+    """ past snelheden aan uitgaande van overlap """
+    m1, m2 = p1.m, p2.m
+    delta_r = p1.r - p2.r
+    delta_v = p1.v - p2.v
+    dot_product = np.dot(delta_r, delta_v)
+
+    # Als deeltjes van elkaar weg bewegen dan geen botsing
+    if dot_product >= 0: # '='-teken voorkomt ook problemen als delta_r == \vec{0}
+        return
+
+    distance_squared = np.dot(delta_r, delta_r) 
+    # Botsing oplossen volgens elastische botsing in 2D
+    p1.v -= 2 * m2 / (m1 + m2) * dot_product / distance_squared * delta_r
+    p2.v += 2 * m1 / (m1 + m2) * dot_product / distance_squared * delta_r
+```
+
+<!-- #region tags=[] -->
+Het volume met de 'oude' randvoorwaarden. Dit zijn niet de randvoorwaarden van het vorige werkblad, maar de randvoorwaarden die je eerder hebt gebruikt. Hierbij botsen de deeltjes elastisch met de wanden van het volume. 
+<!-- #endregion -->
+
+```python tags=["NB3_init"]
+def box_collision(particle: ParticleClass):
+    ''' botsing met harde wanden '''
+    if abs(particle.r[0]) + particle.R > BOX_SIZE_0/2: 
+        particle.v[0] = -particle.v[0]                                        # Omdraaien van de snelheid
+        particle.r[0] = np.sign(particle.r[0]) * (BOX_SIZE_0/2 - particle.R)  # Zet terug net binnen box                 
+    if abs(particle.r[1]) + particle.R > BOX_SIZE_0/2: 
+        particle.v[1] = -particle.v[1]     
+        particle.r[1] = np.sign(particle.r[1]) * (BOX_SIZE_0/2 - particle.R) 
+```
+
+<!-- #region tags=[] -->
+Het uitvoeren en samennemen van deze functies over een lijst met deeltjes:
+<!-- #endregion -->
+
+```python tags=["NB3_init"]
+def create_particles(particles):
+    """ Leegmaken en opnieuw aanmaken van deeltjes  in lijst """
+    particles.clear()
+    for i in range(N):
+        vx = np.random.uniform(-V_0, V_0)
+        vy = np.random.choice([-1, 1]) * np.sqrt(V_0**2 - vx**2)        
+        pos = np.random.uniform(-BOX_SIZE_0/2 + RADIUS, BOX_SIZE_0/2 - RADIUS, 2)
+        particles.append(ParticleClass(m=1.0, v=[vx, vy], r=pos, R=RADIUS))
+
+# note dat deze handle_collisions functie anders is dan we gedaan in brownian motion
+# controleer zelf welke van de twee functies sneller is (wat, zoals gezegd, sterk afhangt van het aantal deeltjes!)
+def handle_collisions(particles):
+    """ alle onderlinge botsingen afhandelen voor deeltjes in lijst """
+    num_particles = len(particles)
+    for i in range(num_particles):
+        for j in range(i+1, num_particles):
+            if collide_detection(particles[i], particles[j]):
+                particle_collision(particles[i], particles[j])
+
+def handle_walls(particles):
+    """ botsing met wanden controleren voor alle deeltjes in lijst """
+    for p in particles:
+        box_collision(p)
+
+# de eigenlijke stappen in de simulatie
+def take_time_step(particles):
+    """ zet tijdstap voor een lijst deeltjes en verwerk alle botsingen onderling en met wanden """
+    for p in particles:
+        p.update_position()
+    handle_collisions(particles)
+    handle_walls(particles)  
+
+```
+
+<!-- #region tags=[] -->
 Laten we controleren of de deeltjes gemaakt zijn en of ze allemaal een snelheid hebben:
 <!-- #endregion -->
 
@@ -558,7 +661,6 @@ Je ziet dat de druk een statistisch bepaalde grootheid is die met de tijd variee
 - Bepaal de breedte van de verdeling van drukwaardes met een eigen gekozen definitie.
 - Verhoog het aantal deeltjes met een factor twee en herhaal je berekening.
 - Schat hieruit de statistische variatie in de druk bij een volume met $10^{23}$ deeltjes.
-```
 
 
 ```python
