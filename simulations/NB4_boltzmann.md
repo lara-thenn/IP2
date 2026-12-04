@@ -165,7 +165,11 @@ Maak een alternatieve vorm van de functie `create_particles` die alle deeltjes e
 def create_uniform_particles(particles):
     """ Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid in lijst """
     particles.clear()
-    ### YOUR CODE HERE ###
+    for _ in range(N):
+        vx = 0.0
+        vy = np.random.choice([-1, 1]) * V_0      
+        pos = np.random.uniform(-BOX_SIZE_0/2 + RADIUS, BOX_SIZE_0/2 - RADIUS, 2)
+        particles.append(ParticleClass(m=1.0, v=[vx, vy], r=pos, R=RADIUS))
 ```
 
 
@@ -175,12 +179,39 @@ Creëer `N` deeltjes met deze functie en plot hiervan de kinetische energie in d
 ```
 
 ```python tags=["NB4_numsteps"]
-# Jouw antwoord
+def calculate_num_steps():
+    total_distance = 2 * BOX_SIZE_0
+    return int(np.ceil(total_distance / (V_0 * DT)))
 
-#def calculate_num_steps():
-#    return ...
+particles = []
+create_uniform_particles(particles)
 
-### YOUR CODE HERE ###
+num_steps = calculate_num_steps()
+times = np.arange(num_steps + 1) * DT
+
+ek_x = np.zeros(num_steps + 1)
+ek_y = np.zeros(num_steps + 1)
+
+def record_energies(p_list):
+    # Totale kinetische energie per richting over alle deeltjes
+    ex = sum(0.5 * p.m * p.v[0]**2 for p in p_list)
+    ey = sum(0.5 * p.m * p.v[1]**2 for p in p_list)
+    return ex, ey
+
+ek_x[0], ek_y[0] = record_energies(particles)
+
+for step in range(1, num_steps + 1):
+    take_time_step(particles)
+    ek_x[step], ek_y[step] = record_energies(particles)
+
+plt.figure()
+plt.plot(times, ek_x, label=r'$E_{k,x}$')
+plt.plot(times, ek_y, label=r'$E_{k,y}$')
+plt.plot(times, ek_x + ek_y, '--', label=r'$E_{k,\text{tot}}$')
+plt.xlabel('Time $t$')
+plt.ylabel('Kinetic Energy')
+plt.legend()
+plt.show()
 ```
 
 <!-- #region tags=[] -->
@@ -354,23 +385,42 @@ particles = []
 num_bins = 20
 tot_counts = np.zeros(num_bins, dtype=float)
 
-plt.figure()
-plt.xlabel('Speed')
-plt.ylabel('Count')
-
 create_uniform_particles(particles)
 
+samples = 0
 for i in range(5000):
     take_time_step(particles)
     if i % 250 == 0:
         speeds = [np.linalg.norm(p.v) for p in particles]
-        partial_counts, bins = np.histogram(speeds, bins=num_bins, density='True', range=[0,3*V_0])
+        partial_counts, bins = np.histogram(
+            speeds, bins=num_bins, density=True, range=[0, 3 * V_0]
+        )
         tot_counts += partial_counts
+        samples += 1
 
-norm_counts = tot_counts / 20
+norm_counts = tot_counts / samples
+bin_centers = 0.5 * (bins[:-1] + bins[1:])
 
-def maxwell2d(v,a):
-### YOUR CODE HERE ###
+# Met m = 1.0 en k_B = 1.0: f_2D(v) = (v / T) * exp(-v^2 / (2 * T))
+def maxwell2d(v, temp):
+    m = 1.0
+    return (m * v / temp) * np.exp(-m * v**2 / (2 * temp))
+
+popt, pcov = curve_fit(maxwell2d, bin_centers, norm_counts, p0=[0.5])
+fitted_temp = popt[0]
+temp_err = np.sqrt(np.diag(pcov))[0]
+
+print(f"Fitted temperature T (k_B=1): {fitted_temp:.4f} ± {temp_err:.4f}")
+
+v_grid = np.linspace(0, 3 * V_0, 300)
+plt.figure()
+plt.stairs(norm_counts, bins, fill=True, alpha=0.5, label='Simulation histogram')
+plt.plot(v_grid, maxwell2d(v_grid, fitted_temp), 'r-', lw=2, label=f'Fit ($T={fitted_temp:.3f}$)')
+plt.xlabel('Speed $v$')
+plt.ylabel('Probability density')
+plt.legend()
+plt.show()
+
 ```
 
 ```{exercise}
@@ -390,5 +440,67 @@ We kunnen deze opdracht makkelijk uitbreiden door de deeltjes van verschillende 
 ```
 
 ```python tags=["NB4_excellent"]
+def create_two_mass_particles(particles, m_light=1.0, m_heavy=4.0):
+    particles.clear()
+    for i in range(N):
+        mass = m_light if i < N // 2 else m_heavy
+        vx = np.random.uniform(-V_0, V_0)
+        vy = np.random.choice([-1.0, 1.0]) * np.sqrt(V_0**2 - vx**2)
+        pos = np.random.uniform(-BOX_SIZE_0 / 2 + RADIUS, BOX_SIZE_0 / 2 - RADIUS, 2)
+        particles.append(ParticleClass(m=mass, v=[vx, vy], r=pos, R=RADIUS))
+
+m_light, m_heavy = 1.0, 4.0
+num_bins = 15
+tot_light = np.zeros(num_bins)
+tot_heavy = np.zeros(num_bins)
+tot_scaled_light = np.zeros(num_bins)
+tot_scaled_heavy = np.zeros(num_bins)
+
+particles = []
+create_two_mass_particles(particles, m_light=m_light, m_heavy=m_heavy)
+
+samples = 0
+for i in range(5000):
+    take_time_step(particles)
+    if i % 250 == 0:
+        v_light = [np.linalg.norm(p.v) for p in particles if p.m == m_light]
+        v_heavy = [np.linalg.norm(p.v) for p in particles if p.m == m_heavy]
+
+        c_l, bins_v = np.histogram(v_light, bins=num_bins, density=True, range=[0, 3 * V_0])
+        c_h, _ = np.histogram(v_heavy, bins=num_bins, density=True, range=[0, 3 * V_0])
+        tot_light += c_l
+        tot_heavy += c_h
+
+        # Geschaalde snelheid v_tilde = v * sqrt(m / m_light)
+        u_light = [v * np.sqrt(m_light / m_light) for v in v_light]
+        u_heavy = [v * np.sqrt(m_heavy / m_light) for v in v_heavy]
+        cs_l, bins_u = np.histogram(u_light, bins=num_bins, density=True, range=[0, 3 * V_0])
+        cs_h, _ = np.histogram(u_heavy, bins=num_bins, density=True, range=[0, 3 * V_0])
+        tot_scaled_light += cs_l
+        tot_scaled_heavy += cs_h
+
+        samples += 1
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4))
+
+ax1.stairs(tot_light / samples, bins_v, alpha=0.6, label=f'Light ($m={m_light}$)')
+ax1.stairs(tot_heavy / samples, bins_v, alpha=0.6, label=f'Heavy ($m={m_heavy}$)')
+ax1.set_title('Raw Speeds $v$')
+ax1.set_xlabel('Speed $v$')
+ax1.set_ylabel('Density')
+ax1.legend()
+
+ax2.stairs(tot_scaled_light / samples, bins_u, alpha=0.6, label=f'Light ($m={m_light}$)')
+ax2.stairs(tot_scaled_heavy / samples, bins_u, alpha=0.6, label=f'Heavy ($m={m_heavy}$)')
+ax2.set_title(r'Scaled Speeds $\tilde{v} = v\sqrt{m/m_{\mathrm{light}}}$')
+ax2.set_xlabel(r'Scaled speed $\tilde{v}$')
+ax2.set_ylabel('Density')
+ax2.legend()
+
+plt.tight_layout()
+plt.show()
+```
+
+```python
 
 ```
